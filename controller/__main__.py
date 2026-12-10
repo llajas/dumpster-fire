@@ -58,6 +58,7 @@ from pydantic import ValidationError
 from .config import Settings
 from .device import NativeDevice
 from .feed import client, fetch
+from .flame import FlameSnapshot, observe_forever
 from .metrics import LAST_POLL, LAST_SUCCESS, POLL_DURATION, POLL_SUCCESS, POLL_TOTAL
 from .policy import LOGGER, Controller
 from .state import Store
@@ -120,8 +121,11 @@ async def run() -> None:
     store = Store(settings.state_path)
     with store.exclusive():
         controller = Controller(settings, store, NativeDevice(settings))
-        with serve(controller):
+        flame = FlameSnapshot()
+        with serve(controller, flame):
             async with client(settings) as http, anyio.create_task_group() as tasks:
+                if settings.flame_observer_enabled:
+                    _ = tasks.start_soon(observe_forever, settings, flame)
                 _ = tasks.start_soon(stop_on_signal, tasks.cancel_scope)
                 _ = tasks.start_soon(poll, controller, http)
                 _ = tasks.start_soon(reconcile, controller)
