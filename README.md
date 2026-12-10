@@ -23,6 +23,41 @@ Trigger button and Flame State sensor, plus a state-aware `light.office_dumpster
 for manual control. The old Home Assistant incident poller and automations are no
 longer part of the active deployment.
 
+### Optional flame observer
+
+Set `AUSTIN_FIRE_FLAME_OBSERVER_ENABLED=true` to enable a separate, read-only
+ESPHome subscription using the existing host, Noise key, and optional
+`AUSTIN_FIRE_FLAME_OBJECT_ID`. It does not press the Trigger or change the
+controller policy. It defaults to disabled. The controller's existing internal
+HTTP listener provides `GET /flame` even when disabled:
+
+```json
+{"state":"unknown","event_id":null,"event_at":null}
+```
+
+`state` is `unknown`, `off`, or `on`. The first valid measurement after startup,
+missing state, or reconnect establishes a baseline and does not generate an event.
+Each subsequently observed off-to-on transition (including manual activation)
+generates a UUID string and UTC ISO 8601 timestamp, retained as `event_id` and
+`event_at` through off and disconnect until another event, process restart, or
+30 seconds after observation, measured with a monotonic clock. Both are null before
+the first event and after expiry. This is a latest-event snapshot, not a queue:
+transitions during disconnect or between polls can be missed, and process restart
+clears the event. A new client must treat its first response as a baseline and not
+display its event. On an `unknown` response, suspend triggering; on return to a
+known state, baseline its event ID again before responding to later new IDs. This
+intentionally favors no replay over delivery during outages. Clients should
+deduplicate IDs and use their own monotonic timer for a five-second display;
+`event_at` is wall time and clock changes affect timestamp age. An event does not
+identify an incident.
+
+The inherited server binds `0.0.0.0:8080`, is unauthenticated, and creates a
+thread per connection without a connection limit or read timeout. It exposes
+`/status` as well as `/flame`, and is not hardened against hostile clients or
+resource exhaustion. Restrict access to trusted workloads and monitoring with
+enforced network controls before enabling a consumer; do not expose it publicly.
+The observer being disabled does not disable the HTTP server.
+
 The result is a physical indicator for:
 
 > **Austin has had dumpster/trash-fire activity recently.**

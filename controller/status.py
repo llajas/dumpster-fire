@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from contextlib import contextmanager
 from datetime import datetime  # noqa: TC003 -- Pydantic resolves this field at runtime.
@@ -16,6 +17,8 @@ from .metrics import REGISTRY
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+    from .flame import FlameSnapshot
 
 
 class Status(BaseModel):
@@ -48,12 +51,12 @@ class StatusProvider(Protocol):
 
 
 @contextmanager
-def serve(controller: StatusProvider) -> Generator[None]:
+def serve(controller: StatusProvider, flame: FlameSnapshot) -> Generator[None]:
     """Keep an internal HTTP server alive for the controller process lifetime."""
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path not in ("/health", "/status", "/metrics"):
+            if self.path not in ("/health", "/status", "/metrics", "/flame"):
                 self.send_error(404)
                 return
             if self.path == "/health":
@@ -61,6 +64,9 @@ def serve(controller: StatusProvider) -> Generator[None]:
                 content_type = "text/plain"
             elif self.path == "/status":
                 body = controller.status.model_dump_json().encode("utf-8")
+                content_type = "application/json"
+            elif self.path == "/flame":
+                body = json.dumps(flame.snapshot()).encode("utf-8")
                 content_type = "application/json"
             else:
                 body = generate_latest(REGISTRY)

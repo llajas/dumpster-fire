@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     state_path: Path = Path("/data/austin_dumpster_fire_state.json")
     timeout_minutes: Annotated[int, Field(ge=1, le=240)] = 15
     enabled: bool = True
+    flame_observer_enabled: bool = False
     io_timeout_seconds: Annotated[float, Field(gt=0, le=120)] = 20.0
     flame_object_id: str | None = None
     trigger_object_id: str | None = None
